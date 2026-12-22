@@ -163,7 +163,17 @@ function createTenantDb(db: any, ownerId: string) {
   return {
     from(table: string) {
       const query = db.from(table);
-      return TENANT_TABLES.has(table) ? query.eq("owner_id", ownerId) : query;
+      if (!TENANT_TABLES.has(table) || table === "company_settings") return query;
+
+      return new Proxy(query, {
+        get(target: any, property: string) {
+          if (property === "select") {
+            return (...args: any[]) => target.select(...args).eq("owner_id", ownerId);
+          }
+          const value = target[property];
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+      });
     }
   };
 }
@@ -1484,7 +1494,6 @@ NAVIGATION ANSWER RULES: when the user asks how to do something or where somethi
 
         if (response.ok) {
           const data = await response.json();
-          
           if (data.promptFeedback?.blockReason) {
             console.warn(`[ai-chat] Prompt blocked: ${data.promptFeedback.blockReason}`);
             return new Response(
