@@ -20,7 +20,7 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function mapInvoice(row: any) {
+function mapInvoice(row: any, paymentRows: any[] = []) {
   if (!row) return null
   const items = Array.isArray(row.items) ? row.items : []
   const itemTotals = items.reduce((totals: any, item: any) => {
@@ -51,7 +51,14 @@ function mapInvoice(row: any) {
     depositRequired: Boolean(row.deposit_required),
     depositAmount: Number(row.deposit_amount || 0),
     status: row.status || 'draft',
-    payments: [],
+    payments: paymentRows.map((payment) => ({
+      id: payment.id,
+      paymentDate: payment.payment_date || undefined,
+      paymentMethod: payment.payment_method || 'cash',
+      referenceNumber: payment.reference || '',
+      amountPaid: Number(payment.amount_paid || 0),
+      notes: payment.notes || '',
+    })),
     balanceRemaining: Number(row.balance_remaining ?? row.grand_total ?? 0),
     notes: row.notes || '',
     terms: row.terms || '',
@@ -100,7 +107,30 @@ async function handleGetInvoices(auth: any) {
     return errorResponse(`Failed to fetch invoices: ${error.message}`, 500)
   }
 
-  return successResponse((data || []).map(mapInvoice))
+  const invoices = data || []
+  if (invoices.length === 0) return successResponse([])
+
+  const { data: paymentRows, error: paymentError } = await scopeQuery(supabase
+    .from('payments')
+    .select('*'), auth)
+    .in('invoice_id', invoices.map((invoice: any) => invoice.id))
+    .order('payment_date', { ascending: false })
+
+  if (paymentError) {
+    logError('invoices-payments-get', paymentError)
+    return errorResponse(`Failed to fetch invoice payments: ${paymentError.message}`, 500)
+  }
+
+  const paymentsByInvoice = new Map<string, any[]>()
+  for (const payment of paymentRows || []) {
+    const invoicePayments = paymentsByInvoice.get(String(payment.invoice_id)) || []
+    invoicePayments.push(payment)
+    paymentsByInvoice.set(String(payment.invoice_id), invoicePayments)
+  }
+
+  return successResponse(invoices.map((invoice: any) =>
+    mapInvoice(invoice, paymentsByInvoice.get(String(invoice.id)) || [])
+  ))
 }
 
 async function handleCreateInvoice(req: Request, auth: any) {
