@@ -632,7 +632,7 @@ async function fetchLiveMetrics(supabase: any): Promise<LiveMetrics> {
     totalRevenue: 0,
     totalCashCollected: 0,
     pendingBalance: 0,
-    collectionRate: 100,
+    collectionRate: 0,
     conversionRate: 0,
     overdueInvoiceCount: 0,
     overdueBalance: 0,
@@ -745,7 +745,7 @@ async function fetchLiveMetrics(supabase: any): Promise<LiveMetrics> {
 
       metrics.collectionRate = metrics.totalRevenue > 0
         ? Math.round((metrics.totalCashCollected / metrics.totalRevenue) * 100)
-        : 100;
+        : 0;
     } catch (e) {
       console.warn("[ai-chat] payments fetch warning:", e);
     }

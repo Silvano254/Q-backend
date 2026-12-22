@@ -84,9 +84,20 @@ serve(async (req) => {
       return errorResponse('Invalid email or password', 401)
     }
 
-    // Generate cryptographically signed token
+    // Generate cryptographically signed token using the canonical business owner.
+    // Binti is a single-company workspace. Older admin rows or reset/recreated
+    // identities must not isolate existing invoices, quotes, clients, or payments.
+    const { data: canonicalOwner } = await supabase
+      .from('auth_users')
+      .select('id')
+      .order('created_at', { ascending: true, nullsFirst: false })
+      .limit(1)
+      .maybeSingle()
+
+    const canonicalOwnerId = String(canonicalOwner?.id || user.id)
+
     const token = await generateSignedToken({
-      id: user.id,
+      id: canonicalOwnerId,
       email: user.email,
       role: user.role || 'admin',
     })
@@ -95,7 +106,7 @@ serve(async (req) => {
       {
         success: true,
         user: {
-          id: user.id,
+          id: canonicalOwnerId,
           email: user.email,
           name: user.name,
           role: user.role,
